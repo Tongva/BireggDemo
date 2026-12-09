@@ -77,7 +77,6 @@ html,body{margin:0;height:100%;overflow:hidden;background:#d9d4cc;font:15px/1.45
     <b>H</b><span>ceiling heights on the plan and a 1.50 m plane</span>
     <b>L</b><span>switch light: day, evening, night</span>
     <b>T</b><span>switch stair: original / Treppe Ost / straight</span>
-    <b>F</b><span>furniture (plan suggestion) on / off</span>
     <b>Esc</b><span>free the mouse</span>
     <b>Phone / tablet</b><span>left circle walks, drag elsewhere to look</span>
   </div>
@@ -88,7 +87,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#d9d4cc;font:15px/1.45
 </div>
 <div id="hud" class="panel"><b id="lvl">1st attic floor</b> · <span id="pos"></span><br>Ceiling above you: <span id="ceil">–</span></div>
 <div id="cross"></div><div id="aim"></div><div id="mlabs"></div>
-<div id="tools"><button class="btn" id="reset" type="button">Back to start</button><button class="btn" id="lock" type="button">Mouse look</button><button class="btn" id="meas" type="button" aria-pressed="false">Measure</button><button class="btn" id="mclr" type="button" style="display:none">Clear</button><button class="btn" id="hgt" type="button" aria-pressed="false">Heights</button><button class="btn" id="furn" type="button" aria-pressed="true">Furniture</button></div>
+<div id="tools"><button class="btn" id="reset" type="button">Back to start</button><button class="btn" id="lock" type="button">Mouse look</button><button class="btn" id="meas" type="button" aria-pressed="false">Measure</button><button class="btn" id="mclr" type="button" style="display:none">Clear</button><button class="btn" id="hgt" type="button" aria-pressed="false">Heights</button></div>
 <div id="light" class="panel" role="group" aria-label="Light">
   <div class="seg"><button type="button" data-m="day" aria-pressed="true">Day</button><button type="button" data-m="evening" aria-pressed="false">Evening</button><button type="button" data-m="night" aria-pressed="false">Night</button></div>
   <div class="row" style="margin-top:0;margin-bottom:8px"><span style="min-width:38px">Stair</span><div class="seg" id="stairseg" style="flex:1"><button type="button" data-v="A" aria-pressed="false">Original</button><button type="button" data-v="B" aria-pressed="true">Treppe Ost</button><button type="button" data-v="C" aria-pressed="false">Gerade</button></div></div>
@@ -335,7 +334,7 @@ function setStair(v) {
   drawMapBase();
 }
 function setFurniture(on) {
-  FURN.on = on; $('furn').setAttribute('aria-pressed', on);
+  FURN.on = on; if ($('furn')) $('furn').setAttribute('aria-pressed', on);
   for (const m of VM) if (m.userData.v === 'F') m.visible = on;
   if (on && canStand(P.x, P.y, P.f) === null) {              // standing where a piece of furniture now is
     let best = null;
@@ -480,7 +479,7 @@ $('meas').addEventListener('click', () => { setMeasure(!MT.on); if (MT.on && mat
 $('mclr').addEventListener('click', clearMeasures);
 document.querySelectorAll('#stairseg button').forEach(b => b.addEventListener('click', () => setStair(b.dataset.v)));
 $('hgt').addEventListener('click', () => setHeights(!HT.on));
-$('furn').addEventListener('click', () => setFurniture(!FURN.on));
+
 document.querySelectorAll('#light .seg button[data-m]').forEach(b => b.addEventListener('click', () => { LT.mode = b.dataset.m; applyLight(); }));
 $('season').addEventListener('change', e => { LT.doy = +e.target.value; applyLight(); });
 $('hour').addEventListener('input', e => { LT.hour = +e.target.value; LT.mode = 'day'; applyLight(); });
