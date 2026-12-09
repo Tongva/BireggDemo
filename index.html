@@ -77,6 +77,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#d9d4cc;font:15px/1.45
     <b>H</b><span>ceiling heights on the plan and a 1.50 m plane</span>
     <b>L</b><span>switch light: day, evening, night</span>
     <b>T</b><span>switch stair: original / Treppe Ost / straight</span>
+    <b>F</b><span>furniture (plan suggestion) on / off</span>
     <b>Esc</b><span>free the mouse</span>
     <b>Phone / tablet</b><span>left circle walks, drag elsewhere to look</span>
   </div>
@@ -87,7 +88,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#d9d4cc;font:15px/1.45
 </div>
 <div id="hud" class="panel"><b id="lvl">1st attic floor</b> · <span id="pos"></span><br>Ceiling above you: <span id="ceil">–</span></div>
 <div id="cross"></div><div id="aim"></div><div id="mlabs"></div>
-<div id="tools"><button class="btn" id="reset" type="button">Back to start</button><button class="btn" id="lock" type="button">Mouse look</button><button class="btn" id="meas" type="button" aria-pressed="false">Measure</button><button class="btn" id="mclr" type="button" style="display:none">Clear</button><button class="btn" id="hgt" type="button" aria-pressed="false">Heights</button></div>
+<div id="tools"><button class="btn" id="reset" type="button">Back to start</button><button class="btn" id="lock" type="button">Mouse look</button><button class="btn" id="meas" type="button" aria-pressed="false">Measure</button><button class="btn" id="mclr" type="button" style="display:none">Clear</button><button class="btn" id="hgt" type="button" aria-pressed="false">Heights</button><button class="btn" id="furn" type="button" aria-pressed="true">Furniture</button></div>
 <div id="light" class="panel" role="group" aria-label="Light">
   <div class="seg"><button type="button" data-m="day" aria-pressed="true">Day</button><button type="button" data-m="evening" aria-pressed="false">Evening</button><button type="button" data-m="night" aria-pressed="false">Night</button></div>
   <div class="row" style="margin-top:0;margin-bottom:8px"><span style="min-width:38px">Stair</span><div class="seg" id="stairseg" style="flex:1"><button type="button" data-v="A" aria-pressed="false">Original</button><button type="button" data-v="B" aria-pressed="true">Treppe Ost</button><button type="button" data-v="C" aria-pressed="false">Gerade</button></div></div>
@@ -106,12 +107,14 @@ const $ = id => document.getElementById(id);
 let G = null, scene, cam, ren, yaw = START.yaw, pitch = -0.05, P = { x: START.x, y: START.y, f: START.z }, zEye = START.z + EYE;
 const keys = {}; let stick = { x: 0, y: 0 };
 
+const FURN = { on: true, mask: null, floor: 16.92 };
 function support(x, y, cur) {               // highest standable height in the cell that is reachable from cur
   const i = Math.floor((x - G.x0) / G.c), j = Math.floor((y - G.y0) / G.c);
   if (i < 0 || j < 0 || i >= G.nx || j >= G.ny) return null;
   const s = G.s[j * G.nx + i]; if (!s) return null;
+  const q = j * G.nx + i, blocked = FURN.on && FURN.mask && (FURN.mask[q >> 3] & (1 << (q & 7)));
   let best = null;
-  for (const h of s) if (h <= cur + STEP && (best === null || h > best)) best = h;
+  for (const h of s) { if (blocked && h < FURN.floor + 0.15 && h > FURN.floor - 0.6) continue; if (h <= cur + STEP && (best === null || h > best)) best = h; }
   return best;
 }
 function canStand(x, y, cur) {
@@ -316,7 +319,7 @@ function ceilHere() {
 }
 function setStair(v) {
   if (!ST.grids[v]) return;
-  ST.v = v; for (const m of VM) m.visible = m.userData.v.includes(v);
+  ST.v = v; for (const m of VM) m.visible = m.userData.v === 'F' ? FURN.on : m.userData.v.includes(v);
   G = ST.grids[v]; HT.data = ST.ceils[v] || HT.data;
   document.querySelectorAll('#stairseg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v));
   if (canStand(P.x, P.y, P.f) === null) {                 // you stood on the stair that just disappeared
@@ -330,6 +333,19 @@ function setStair(v) {
   LT.sun.shadow.needsUpdate = true;
   for (const s of [...LT.slotsW, ...LT.slotsL]) if (s.id >= 0 && !LT.queue.includes(s)) LT.queue.push(s);
   drawMapBase();
+}
+function setFurniture(on) {
+  FURN.on = on; $('furn').setAttribute('aria-pressed', on);
+  for (const m of VM) if (m.userData.v === 'F') m.visible = on;
+  if (on && canStand(P.x, P.y, P.f) === null) {              // standing where a piece of furniture now is
+    let best = null;
+    for (let r = 0.1; r < 2.5 && !best; r += 0.1) for (let a = 0; a < 16 && !best; a++) {
+      const x = P.x + r * Math.cos(a * Math.PI / 8), y = P.y + r * Math.sin(a * Math.PI / 8), h = canStand(x, y, P.f);
+      if (h !== null && Math.abs(h - P.f) < 0.4) best = { x, y, f: h };
+    }
+    if (best) P = best;
+  }
+  if (LT.sun) { LT.sun.shadow.needsUpdate = true; for (const s of [...LT.slotsW, ...LT.slotsL]) if (s.id >= 0 && !LT.queue.includes(s)) LT.queue.push(s); }
 }
 function heightColor(h) { return h < 100 ? '#8e1b10' : h < 150 ? '#e0752d' : h < 200 ? '#e8c547' : h < 240 ? '#9cc68a' : null; }
 function setHeights(on) {
@@ -362,7 +378,7 @@ function init3d(idx, buf, uvAll) {
     const glass = a < 250 || /Glas/.test(b.mat), lamp = b.mat === 'Biregg EL Leuchte';
     mesh.castShadow = !glass && !lamp; mesh.receiveShadow = !glass;
     if (lamp) LT.lampMats.push(m);
-    MS.push(mesh); if (b.v) { mesh.userData.v = b.v; VM.push(mesh); mesh.visible = b.v.includes(ST.v); }
+    MS.push(mesh); if (b.v) { mesh.userData.v = b.v; VM.push(mesh); mesh.visible = b.v === 'F' ? FURN.on : b.v.includes(ST.v); }
     scene.add(mesh);
   }
   addEventListener('resize', () => { cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); ren.setSize(innerWidth, innerHeight); });
@@ -424,11 +440,11 @@ function loop(t) {
   drawMap(); requestAnimationFrame(loop);
 }
 
-window.biregg = { stair(v) { setStair(v); }, measure(a, b) { setMeasure(true); placePoint(new THREE.Vector3(...a)); placePoint(new THREE.Vector3(...b)); }, heights(on) { setHeights(on); }, go(x, y, yw, pt, fl) { P = { x, y, f: support(x, y, fl || 17.3) ?? 16.92 }; zEye = P.f + EYE; yaw = yw; pitch = pt || 0; }, light(m, h, d) { LT.mode = m; if (h) LT.hour = h; if (d) LT.doy = d; applyLight(); } };
+window.biregg = { furniture(on) { setFurniture(on); }, stair(v) { setStair(v); }, measure(a, b) { setMeasure(true); placePoint(new THREE.Vector3(...a)); placePoint(new THREE.Vector3(...b)); }, heights(on) { setHeights(on); }, go(x, y, yw, pt, fl) { P = { x, y, f: support(x, y, fl || 17.3) ?? 16.92 }; zEye = P.f + EYE; yaw = yw; pitch = pt || 0; }, light(m, h, d) { LT.mode = m; if (h) LT.hour = h; if (d) LT.doy = d; applyLight(); } };
 function reset() { P = { x: START.x, y: START.y, f: START.z }; yaw = START.yaw; pitch = -0.05; zEye = START.z + EYE; }
 function lock() { try { const p = ren.domElement.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
 
-addEventListener('keydown', e => { keys[e.code] = true; if (e.code === 'KeyR') reset(); if (e.code === 'KeyT' && scene) setStair({ A: 'B', B: 'C', C: 'A' }[ST.v]); if (e.code === 'KeyM' && scene) setMeasure(!MT.on); if (e.code === 'KeyC' && scene) clearMeasures(); if (e.code === 'KeyH' && scene) setHeights(!HT.on); if (e.code === 'KeyL' && scene) { LT.mode = { day: 'evening', evening: 'night', night: 'day' }[LT.mode]; applyLight(); } if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault(); });
+addEventListener('keydown', e => { keys[e.code] = true; if (e.code === 'KeyR') reset(); if (e.code === 'KeyF' && scene) setFurniture(!FURN.on); if (e.code === 'KeyT' && scene) setStair({ A: 'B', B: 'C', C: 'A' }[ST.v]); if (e.code === 'KeyM' && scene) setMeasure(!MT.on); if (e.code === 'KeyC' && scene) clearMeasures(); if (e.code === 'KeyH' && scene) setHeights(!HT.on); if (e.code === 'KeyL' && scene) { LT.mode = { day: 'evening', evening: 'night', night: 'day' }[LT.mode]; applyLight(); } if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault(); });
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 document.addEventListener('mousemove', e => {
@@ -464,6 +480,7 @@ $('meas').addEventListener('click', () => { setMeasure(!MT.on); if (MT.on && mat
 $('mclr').addEventListener('click', clearMeasures);
 document.querySelectorAll('#stairseg button').forEach(b => b.addEventListener('click', () => setStair(b.dataset.v)));
 $('hgt').addEventListener('click', () => setHeights(!HT.on));
+$('furn').addEventListener('click', () => setFurniture(!FURN.on));
 document.querySelectorAll('#light .seg button[data-m]').forEach(b => b.addEventListener('click', () => { LT.mode = b.dataset.m; applyLight(); }));
 $('season').addEventListener('change', e => { LT.doy = +e.target.value; applyLight(); });
 $('hour').addEventListener('input', e => { LT.hour = +e.target.value; LT.mode = 'day'; applyLight(); });
@@ -481,7 +498,8 @@ async function getBin(url, onp) {
 (async () => {
   try {
     const [idx, gA, gB, gC, lj] = await Promise.all([fetch('index.json').then(r => r.json()), fetch('gridA.json').then(r => r.json()), fetch('gridB.json').then(r => r.json()), fetch('gridC.json').then(r => r.json()), fetch('lights.json').then(r => r.json()).catch(() => null)]);
-    ST.grids = { A: gA, B: gB, C: gC }; const grid = gB;
+    ST.grids = { A: gA, B: gB, C: gC };
+    try { const fj = await fetch('furn.json').then(r => r.json()); const s = atob(fj.bits), u = new Uint8Array(s.length); for (let k = 0; k < s.length; k++) u[k] = s.charCodeAt(k); FURN.mask = u; FURN.floor = fj.floor; } catch (e) {} const grid = gB;
     const dec16 = cj => cj.h.map(b => { const s = atob(b), u = new Uint16Array(s.length / 2); for (let k = 0; k < u.length; k++) u[k] = s.charCodeAt(2 * k) | (s.charCodeAt(2 * k + 1) << 8); return u; });
     try { ST.ceils = { A: dec16(await fetch('ceilA.json').then(r => r.json())), B: dec16(await fetch('ceilB.json').then(r => r.json())), C: dec16(await fetch('ceilC.json').then(r => r.json())) }; } catch (e) {}
     try { const cj = { h: [] }; HT.data = ST.ceils.B || cj.h.map(b => { const s = atob(b), u = new Uint16Array(s.length / 2); for (let k = 0; k < u.length; k++) u[k] = s.charCodeAt(2 * k) | (s.charCodeAt(2 * k + 1) << 8); return u; }); } catch (e) {}
