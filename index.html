@@ -76,7 +76,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#d9d4cc;font:15px/1.45
     <b>M</b><span>measure: click two points (C clears)</span>
     <b>H</b><span>ceiling heights on the plan and a 1.50 m plane</span>
     <b>L</b><span>switch light: day, evening, night</span>
-    <b>T</b><span>switch stair: original / Treppe Ost</span>
+    <b>T</b><span>switch stair: original / Treppe Ost / straight</span>
     <b>Esc</b><span>free the mouse</span>
     <b>Phone / tablet</b><span>left circle walks, drag elsewhere to look</span>
   </div>
@@ -90,7 +90,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#d9d4cc;font:15px/1.45
 <div id="tools"><button class="btn" id="reset" type="button">Back to start</button><button class="btn" id="lock" type="button">Mouse look</button><button class="btn" id="meas" type="button" aria-pressed="false">Measure</button><button class="btn" id="mclr" type="button" style="display:none">Clear</button><button class="btn" id="hgt" type="button" aria-pressed="false">Heights</button></div>
 <div id="light" class="panel" role="group" aria-label="Light">
   <div class="seg"><button type="button" data-m="day" aria-pressed="true">Day</button><button type="button" data-m="evening" aria-pressed="false">Evening</button><button type="button" data-m="night" aria-pressed="false">Night</button></div>
-  <div class="row" style="margin-top:0;margin-bottom:8px"><span style="min-width:38px">Stair</span><div class="seg" id="stairseg" style="flex:1"><button type="button" data-v="A" aria-pressed="false">Original</button><button type="button" data-v="B" aria-pressed="true">Treppe Ost</button></div></div>
+  <div class="row" style="margin-top:0;margin-bottom:8px"><span style="min-width:38px">Stair</span><div class="seg" id="stairseg" style="flex:1"><button type="button" data-v="A" aria-pressed="false">Original</button><button type="button" data-v="B" aria-pressed="true">Treppe Ost</button><button type="button" data-v="C" aria-pressed="false">Gerade</button></div></div>
   <div class="row" id="sunrow"><select id="season" aria-label="Season"><option value="355">21 Dec</option><option value="80">21 Mar</option><option value="172">21 Jun</option></select>
   <input type="range" id="hour" min="6" max="21" step="0.25" value="13" aria-label="Time of day"><b id="hlab" style="color:var(--ink);min-width:42px">13:00</b></div>
 </div>
@@ -253,7 +253,7 @@ function updateLights(dt) {
 }
 
 // ---------- measuring tool and ceiling heights
-const VM = { A: [], B: [] }, ST = { v: 'B', grids: {}, ceils: {} }, MS = [], MT = { on: false, a: null, list: [], t: 0, aimP: null }, HT = { on: false, data: null, planes: [] };
+const VM = [], ST = { v: 'B', grids: {}, ceils: {} }, MS = [], MT = { on: false, a: null, list: [], t: 0, aimP: null }, HT = { on: false, data: null, planes: [] };
 const ray = new THREE.Raycaster(); ray.far = 40;
 function hitAt(nx, ny) {
   ray.setFromCamera(new THREE.Vector2(nx, ny), cam);
@@ -316,7 +316,7 @@ function ceilHere() {
 }
 function setStair(v) {
   if (!ST.grids[v]) return;
-  ST.v = v; for (const k in VM) for (const m of VM[k]) m.visible = k === v;
+  ST.v = v; for (const m of VM) m.visible = m.userData.v.includes(v);
   G = ST.grids[v]; HT.data = ST.ceils[v] || HT.data;
   document.querySelectorAll('#stairseg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v));
   if (canStand(P.x, P.y, P.f) === null) {                 // you stood on the stair that just disappeared
@@ -362,7 +362,7 @@ function init3d(idx, buf, uvAll) {
     const glass = a < 250 || /Glas/.test(b.mat), lamp = b.mat === 'Biregg EL Leuchte';
     mesh.castShadow = !glass && !lamp; mesh.receiveShadow = !glass;
     if (lamp) LT.lampMats.push(m);
-    MS.push(mesh); if (b.v) { VM[b.v].push(mesh); mesh.visible = b.v === ST.v; }
+    MS.push(mesh); if (b.v) { mesh.userData.v = b.v; VM.push(mesh); mesh.visible = b.v.includes(ST.v); }
     scene.add(mesh);
   }
   addEventListener('resize', () => { cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); ren.setSize(innerWidth, innerHeight); });
@@ -428,7 +428,7 @@ window.biregg = { stair(v) { setStair(v); }, measure(a, b) { setMeasure(true); p
 function reset() { P = { x: START.x, y: START.y, f: START.z }; yaw = START.yaw; pitch = -0.05; zEye = START.z + EYE; }
 function lock() { try { const p = ren.domElement.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
 
-addEventListener('keydown', e => { keys[e.code] = true; if (e.code === 'KeyR') reset(); if (e.code === 'KeyT' && scene) setStair(ST.v === 'A' ? 'B' : 'A'); if (e.code === 'KeyM' && scene) setMeasure(!MT.on); if (e.code === 'KeyC' && scene) clearMeasures(); if (e.code === 'KeyH' && scene) setHeights(!HT.on); if (e.code === 'KeyL' && scene) { LT.mode = { day: 'evening', evening: 'night', night: 'day' }[LT.mode]; applyLight(); } if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault(); });
+addEventListener('keydown', e => { keys[e.code] = true; if (e.code === 'KeyR') reset(); if (e.code === 'KeyT' && scene) setStair({ A: 'B', B: 'C', C: 'A' }[ST.v]); if (e.code === 'KeyM' && scene) setMeasure(!MT.on); if (e.code === 'KeyC' && scene) clearMeasures(); if (e.code === 'KeyH' && scene) setHeights(!HT.on); if (e.code === 'KeyL' && scene) { LT.mode = { day: 'evening', evening: 'night', night: 'day' }[LT.mode]; applyLight(); } if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault(); });
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 document.addEventListener('mousemove', e => {
@@ -480,10 +480,10 @@ async function getBin(url, onp) {
 }
 (async () => {
   try {
-    const [idx, gA, gB, lj] = await Promise.all([fetch('index.json').then(r => r.json()), fetch('gridA.json').then(r => r.json()), fetch('gridB.json').then(r => r.json()), fetch('lights.json').then(r => r.json()).catch(() => null)]);
-    ST.grids = { A: gA, B: gB }; const grid = gB;
+    const [idx, gA, gB, gC, lj] = await Promise.all([fetch('index.json').then(r => r.json()), fetch('gridA.json').then(r => r.json()), fetch('gridB.json').then(r => r.json()), fetch('gridC.json').then(r => r.json()), fetch('lights.json').then(r => r.json()).catch(() => null)]);
+    ST.grids = { A: gA, B: gB, C: gC }; const grid = gB;
     const dec16 = cj => cj.h.map(b => { const s = atob(b), u = new Uint16Array(s.length / 2); for (let k = 0; k < u.length; k++) u[k] = s.charCodeAt(2 * k) | (s.charCodeAt(2 * k + 1) << 8); return u; });
-    try { ST.ceils = { A: dec16(await fetch('ceilA.json').then(r => r.json())), B: dec16(await fetch('ceilB.json').then(r => r.json())) }; } catch (e) {}
+    try { ST.ceils = { A: dec16(await fetch('ceilA.json').then(r => r.json())), B: dec16(await fetch('ceilB.json').then(r => r.json())), C: dec16(await fetch('ceilC.json').then(r => r.json())) }; } catch (e) {}
     try { const cj = { h: [] }; HT.data = ST.ceils.B || cj.h.map(b => { const s = atob(b), u = new Uint16Array(s.length / 2); for (let k = 0; k < u.length; k++) u[k] = s.charCodeAt(2 * k) | (s.charCodeAt(2 * k + 1) << 8); return u; }); } catch (e) {}
     if (lj) { LT.data = lj; LT.walls = lj.wall.bits.map(b => { const s = atob(b), u = new Uint8Array(s.length); for (let k = 0; k < s.length; k++) u[k] = s.charCodeAt(k); return u; }); }
     G = grid;
